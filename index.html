@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>球隊戰情紀錄系統 Pro V3</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+:root{
+  --bg:#1a1a2e;--mid:#16213e;--panel:#0f3460;
+  --red:#e94560;--gold:#f5a623;--green:#27ae60;
+  --blue:#0077b6;--text:#eaf0fb;--muted:#8892a4;--bdr:rgba(255,255,255,.1);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;min-height:100vh;}
+
+/* 按鈕點擊動畫 */
+button { transition: transform 0.1s ease, background-color 0.2s; cursor: pointer; }
+button:active { transform: scale(0.92); opacity: 0.8; }
+
+header{background:linear-gradient(135deg,var(--red),#c0392b);padding:12px;text-align:center;box-shadow:0 4px 15px rgba(0,0,0,0.3);}
+.tabs{display:flex;background:var(--mid);position:sticky;top:0;z-index:100;border-bottom:2px solid var(--red);overflow-x:auto;}
+.tab{padding:14px 20px;font-size:.9rem;font-weight:700;color:var(--muted);white-space:nowrap;flex:1;text-align:center;}
+.tab.active{color:var(--red);background:rgba(233,69,96,0.1);border-bottom:3px solid var(--red);}
+
+.panel{display:none;padding:15px;max-width:1200px;margin:0 auto;}
+.panel.active{display:block;}
+
+.card{background:var(--mid);border:1px solid var(--bdr);border-radius:12px;padding:15px;margin-bottom:15px;}
+.card-title{font-size:.85rem;color:var(--gold);margin-bottom:10px;font-weight:bold;border-bottom:1px solid var(--bdr);padding-bottom:5px;}
+
+input, textarea{width:100%;padding:12px;background:rgba(0,0,0,0.2);border:1px solid var(--bdr);border-radius:8px;color:white;margin-bottom:12px;font-size:16px;}
+
+.btn{padding:12px;border-radius:8px;border:none;font-weight:bold;font-size:0.9rem;}
+.btn-red{background:var(--red);color:white;}
+.btn-gold{background:var(--gold);color:var(--bg);}
+.btn-ghost{background:rgba(255,255,255,0.05);color:var(--text);border:1px solid var(--bdr);}
+
+/* 計分板 */
+.scoreboard{display:grid;grid-template-columns:1fr 0.2fr 1fr;align-items:center;text-align:center;background:var(--panel);border-radius:15px;padding:15px;}
+.score-num{font-size:3rem;font-weight:bold;display:block;}
+.opp-btns{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px;}
+.opp-btns button{padding:5px;font-size:0.7rem;border-radius:4px;}
+
+/* 球員卡片紀錄區 */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:15px;}
+.pcard{background:var(--mid);border-radius:12px;padding:12px;border:1px solid var(--bdr);box-shadow: 0 4px 6px rgba(0,0,0,0.2);}
+.pcard-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+.stat-tag{font-size:0.75rem;background:rgba(245,166,35,0.15);color:var(--gold);padding:2px 6px;border-radius:4px;}
+
+/* 命中率顯示 */
+.pct-display{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:10px;font-size:0.75rem;background:rgba(0,0,0,0.2);padding:8px;border-radius:6px;}
+.pct-item{display:flex;flex-direction:column;align-items:center;}
+.pct-val{font-weight:bold;color:var(--green);font-size:0.85rem;}
+
+/* 按鈕群組 */
+.btn-group-score{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;}
+.btn-group-score button{display:flex;flex-direction:column;font-size:0.7rem;padding:8px 0;}
+.btn-group-score b{font-size:1.1rem;margin-bottom:2px;}
+
+.btn-group-other{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;}
+.btn-group-other button{font-size:0.75rem;padding:10px 0;background:var(--panel);color:var(--text);border:1px solid var(--bdr);}
+
+/* 歷史詳情表格 */
+.tw{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;min-width:800px;font-size:0.85rem;}
+th,td{padding:12px 8px;text-align:center;border-bottom:1px solid var(--bdr);}
+th{color:var(--muted);background:rgba(255,255,255,0.03);}
+
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--green);padding:12px 25px;border-radius:25px;display:none;z-index:1000;}
+
+#export-area{position:absolute;left:-9999px;width:1000px;background:white;color:black;padding:30px;}
+</style>
+</head>
+<body>
+
+<header><h1>🏀 球隊紀錄看板 Pro V3</h1></header>
+
+<div class="tabs">
+    <div class="tab active" onclick="go('setup')">⚙ 設定</div>
+    <div class="tab" onclick="go('record')">📋 紀錄</div>
+    <div class="tab" onclick="go('history')">📁 歷史</div>
+</div>
+
+<!-- PANEL: SETUP -->
+<div class="panel active" id="p-setup">
+    <div class="card">
+        <div class="card-title">基本資訊</div>
+        <input type="text" id="g-team" value="我方球隊">
+        <input type="text" id="g-opp" placeholder="對手名稱">
+        <input type="date" id="g-date">
+    </div>
+    <div class="card">
+        <div class="card-title">球員名單 (號碼 姓名)</div>
+        <textarea id="a-names" placeholder="例如：
+30 庫里
+11 湯普森
+23 格林" style="height:150px;"></textarea>
+        <button class="btn btn-gold" style="width:100%;" onclick="importPlayers()">匯入名單</button>
+    </div>
+    <button class="btn btn-red" style="width:100%; font-size:1.1rem;" onclick="startGame()">▶ 開始錄影模式</button>
+</div>
+
+<!-- PANEL: RECORD -->
+<div class="panel" id="p-record">
+    <div class="scoreboard card">
+        <div><small id="txt-us">我方</small><span class="score-num" id="sb-us">0</span></div>
+        <div style="color:var(--muted); font-weight:bold;">VS</div>
+        <div>
+            <small id="txt-them">對手</small><span class="score-num" id="sb-them">0</span>
+            <div class="opp-btns">
+                <button class="btn-ghost" onclick="adjThem(3)">+3</button>
+                <button class="btn-ghost" onclick="adjThem(2)">+2</button>
+                <button class="btn-ghost" onclick="adjThem(1)">+1</button>
+                <button class="btn-ghost" onclick="adjThem(-1)">-1</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="pgrid" id="pgrid"></div>
+    
+    <button class="btn btn-gold" style="width:100%; margin-top:25px; padding:15px;" onclick="saveGame()">💾 完賽並存檔</button>
+</div>
+
+<!-- PANEL: HISTORY -->
+<div class="panel" id="p-history">
+    <div id="hist-list"></div>
+    <div id="hist-detail" class="card" style="display:none; margin-top:20px;">
+        <div class="card-title" id="detail-title">數據總表</div>
+        <div class="tw">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th><th>姓名</th><th>得分</th>
+                        <th>三分(%)</th><th>兩分(%)</th><th>罰球(%)</th>
+                        <th>助</th><th>阻</th><th>抄</th><th>失</th><th>犯</th>
+                    </tr>
+                </thead>
+                <tbody id="detail-body"></tbody>
+            </table>
+        </div>
+        <button class="btn btn-red" style="margin-top:15px; width:100%;" onclick="buildCanvas()">🖼 生成圖片報表</button>
+    </div>
+</div>
+
+<div id="export-area">
+    <h2 id="exp-title"></h2>
+    <p id="exp-meta"></p>
+    <table border="1" style="width:100%; border-collapse:collapse; margin-top:20px; text-align:center;">
+        <thead>
+            <tr style="background:#eee;">
+                <th>#</th><th>姓名</th><th>得分</th><th>三分</th><th>兩分</th><th>罰球</th><th>助</th><th>阻</th><th>抄</th><th>失</th><th>犯</th>
+            </tr>
+        </thead>
+        <tbody id="exp-body"></tbody>
+    </table>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let players = [], stats = {}, score = {us:0, them:0}, gInfo = {};
+let history = JSON.parse(localStorage.getItem('team_stats_pro_v3') || '[]');
+let currentDetailIdx = -1;
+
+function go(id){
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelector(`[onclick="go('${id}')"]`).classList.add('active');
+    document.getElementById('p-'+id).classList.add('active');
+    if(id==='history') drawHistory();
+}
+
+function importPlayers(){
+    const input = document.getElementById('a-names').value.trim();
+    if(!input) return alert("請輸入名單");
+    players = input.split('\n').filter(l => l.trim()).map(line => {
+        const parts = line.trim().split(/\s+/);
+        return { num: parts[0] || '?', name: parts[1] || '未知' };
+    });
+    showToast(`匯入成功：${players.length} 人`);
+}
+
+function startGame(){
+    if(players.length === 0) return alert("請先匯入名單");
+    gInfo = {
+        team: document.getElementById('g-team').value,
+        opp: document.getElementById('g-opp').value || '對手',
+        date: document.getElementById('g-date').value || new Date().toISOString().slice(0,10)
+    };
+    score = {us:0, them:0};
+    players.forEach(p => {
+        stats[p.name] = { 
+            pts:0, 
+            f3m:0, f3a:0, f2m:0, f2a:0, ftm:0, fta:0,
+            ast:0, blk:0, stl:0, to:0, foul:0 
+        };
+    });
+    document.getElementById('txt-us').innerText = gInfo.team;
+    document.getElementById('txt-them').innerText = gInfo.opp;
+    document.getElementById('sb-us').innerText = "0";
+    document.getElementById('sb-them').innerText = "0";
+    renderPGrid();
+    go('record');
+}
+
+function getPctStr(m, a){
+    if(a === 0) return "0% (0/0)";
+    return `${Math.round((m/a)*100)}% (${m}/${a})`;
+}
+
+function renderPGrid(){
+    let h = '';
+    players.forEach(p => {
+        const s = stats[p.name];
+        h += `<div class="pcard">
+            <div class="pcard-hdr">
+                <strong>#${p.num} ${p.name}</strong>
+                <span class="score-num" style="font-size:1.5rem; color:var(--gold)">${s.pts}</span>
+            </div>
+            
+            <div class="pct-display">
+                <div class="pct-item"><span>三分</span><span class="pct-val">${getPctStr(s.f3m, s.f3a)}</span></div>
+                <div class="pct-item"><span>兩分</span><span class="pct-val">${getPctStr(s.f2m, s.f2a)}</span></div>
+                <div class="pct-item"><span>罰球</span><span class="pct-val">${getPctStr(s.ftm, s.fta)}</span></div>
+            </div>
+
+            <div class="btn-group-score">
+                <button class="btn-in" onclick="updateS('${p.name}','f3',1)"><b>+3</b>三分進</button>
+                <button class="btn-in" onclick="updateS('${p.name}','f2',1)"><b>+2</b>兩分進</button>
+                <button class="btn-in" onclick="updateS('${p.name}','ft',1)"><b>+1</b>罰球進</button>
+                <button class="btn-out" onclick="updateS('${p.name}','f3',0)">三分失</button>
+                <button class="btn-out" onclick="updateS('${p.name}','f2',0)">兩分失</button>
+                <button class="btn-out" onclick="updateS('${p.name}','ft',0)">罰球失</button>
+            </div>
+
+            <div class="btn-group-other">
+                <button onclick="updateO('${p.name}','ast')">助攻<br>${s.ast}</button>
+                <button onclick="updateO('${p.name}','stl')">抄截<br>${s.stl}</button>
+                <button onclick="updateO('${p.name}','blk')">阻攻<br>${s.blk}</button>
+                <button style="color:var(--red)" onclick="updateO('${p.name}','to')">失誤<br>${s.to}</button>
+                <button style="color:var(--red)" onclick="updateO('${p.name}','foul')">犯規<br>${s.foul}</button>
+            </div>
+        </div>`;
+    });
+    document.getElementById('pgrid').innerHTML = h;
+}
+
+function updateS(name, type, hit){
+    const s = stats[name];
+    s[type+'a']++;
+    if(hit){
+        s[type+'m']++;
+        let p = (type === 'f3') ? 3 : (type === 'f2' ? 2 : 1);
+        s.pts += p;
+        score.us += p;
+        document.getElementById('sb-us').innerText = score.us;
+    }
+    renderPGrid();
+}
+
+function updateO(name, type){
+    stats[name][type]++;
+    renderPGrid();
+}
+
+function adjThem(v){
+    score.them = Math.max(0, score.them + v);
+    document.getElementById('sb-them').innerText = score.them;
+}
+
+function saveGame(){
+    if(!confirm("確定要結束並儲存本場數據嗎？")) return;
+    const game = { 
+        info: {...gInfo}, 
+        score: {...score}, 
+        players: [...players], 
+        stats: JSON.parse(JSON.stringify(stats)) 
+    };
+    history.unshift(game);
+    localStorage.setItem('team_stats_pro_v3', JSON.stringify(history));
+    showToast("數據已存入硬碟 ✓");
+    go('history');
+}
+
+function drawHistory(){
+    const list = document.getElementById('hist-list');
+    list.innerHTML = history.length === 0 ? '<div class="card">尚無歷史紀錄</div>' : history.map((g, i) => `
+        <div class="card" style="cursor:pointer; border-left:6px solid var(--red);" onclick="viewDetail(${i})">
+            <strong>${g.info.date} | ${g.info.team} ${g.score.us}:${g.score.them} ${g.info.opp}</strong>
+            <p style="font-size:0.75rem; color:var(--muted); margin-top:5px;">點擊查看詳細數據</p>
+        </div>
+    `).join('');
+}
+
+function viewDetail(idx){
+    currentDetailIdx = idx;
+    const g = history[idx];
+    document.getElementById('hist-detail').style.display = 'block';
+    document.getElementById('detail-title').innerText = `${g.info.date} 對陣 ${g.info.opp} 數據表`;
+    let h = '';
+    g.players.forEach(p => {
+        const s = g.stats[p.name];
+        h += `<tr>
+            <td>${p.num}</td><td>${p.name}</td><td><b>${s.pts}</b></td>
+            <td>${getPctStr(s.f3m, s.f3a)}</td><td>${getPctStr(s.f2m, s.f2a)}</td><td>${getPctStr(s.ftm, s.fta)}</td>
+            <td>${s.ast}</td><td>${s.blk}</td><td>${s.stl}</td><td>${s.to}</td><td>${s.foul}</td>
+        </tr>`;
+    });
+    document.getElementById('detail-body').innerHTML = h;
+    document.getElementById('hist-detail').scrollIntoView({behavior: 'smooth'});
+}
+
+function buildCanvas(){
+    const g = history[currentDetailIdx];
+    document.getElementById('exp-title').innerText = `🏀 ${g.info.team} VS ${g.info.opp}`;
+    document.getElementById('exp-meta').innerText = `日期：${g.info.date} | 比分：${g.score.us}:${g.score.them}`;
+    let h = '';
+    g.players.forEach(p => {
+        const s = g.stats[p.name];
+        h += `<tr>
+            <td>${p.num}</td><td>${p.name}</td><td>${s.pts}</td>
+            <td>${s.f3m}/${s.f3a}</td><td>${s.f2m}/${s.f2a}</td><td>${s.ftm}/${s.fta}</td>
+            <td>${s.ast}</td><td>${s.blk}</td><td>${s.stl}</td><td>${s.to}</td><td>${s.foul}</td>
+        </tr>`;
+    });
+    document.getElementById('exp-body').innerHTML = h;
+    
+    showToast("正在產生圖片...");
+    html2canvas(document.getElementById('export-area')).then(canvas => {
+        const link = document.createElement('a');
+        link.download = `比賽報表_${g.info.date}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+    });
+}
+
+function showToast(msg){
+    const t = document.getElementById('toast');
+    t.innerText = msg; t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 2000);
+}
+
+document.getElementById('g-date').value = new Date().toISOString().slice(0,10);
+</script>
+</body>
+</html>
